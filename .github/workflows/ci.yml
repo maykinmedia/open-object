@@ -75,11 +75,11 @@ jobs:
           CELERY_BROKER_URL: 'redis://localhost:6379/0'
 
       - name: Install Playwright browsers
-        if: ${{ matrix.postgres == '17' && matrix.postgis == '3.5' && matrix.use_pooling == false }}
+        if: ${{ matrix.postgres == '18' && matrix.postgis == '3.6' && matrix.use_pooling == false }}
         run: playwright install --with-deps chromium
 
       - name: Run Playwright tests
-        if: ${{ matrix.postgres == '17' && matrix.postgis == '3.5' && matrix.use_pooling == false }}
+        if: ${{ matrix.postgres == '18' && matrix.postgis == '3.6' && matrix.use_pooling == false }}
         run: coverage run -a src/manage.py test src --tag=playwright
         env:
           DJANGO_SETTINGS_MODULE: objects.conf.ci
@@ -106,7 +106,7 @@ jobs:
 
     services:
       postgres:
-        image: postgis/postgis:17-3.5
+        image: postgis/postgis:18-3.6
         env:
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
