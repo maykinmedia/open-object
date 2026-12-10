@@ -88,3 +88,10 @@ class ObjectTypeBasedPermission(BasePermission):
 class IsTokenAuthenticated(BasePermission):
     def has_permission(self, request: Request, view: APIView) -> bool:
         return bool(request.auth)
+
+
+def get_token_auth(request: Request) -> TokenAuth:
+    """``request.auth`` in a view behind one of the permissions above."""
+    token = request.auth
+    assert isinstance(token, TokenAuth)
+    return token

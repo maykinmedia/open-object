@@ -585,3 +585,42 @@ class SendNotifTestCase(TokenAuthMixin, APITestCase):
 
         assert mock_notification.call_count == 3
         assert mock_events.call_args_list == []
+
+    @patch("notifications_api_common.viewsets.send_notification.delay")
+    def test_create_and_delete_notifications_with_only_url_selected(self, mock_task):
+        """Regression test: for "type" is missing from data when the client asked for ?fields=url"""
+
+        object_type_url = f"http://testserver{reverse('objecttype-detail', args=[self.object_type.uuid])}"
+        data = {
+            "type": object_type_url,
+            "record": {
+                "typeVersion": 1,
+                "data": {"plantDate": "2020-04-12", "diameter": 30},
+                "startAt": "2020-01-01",
+            },
+        }
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.post(
+                f"{reverse('object-list')}?fields=url", data, **GEO_WRITE_KWARGS
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(set(response.json()), {"url"})
+        message = mock_task.call_args.args[0]
+
+        self.assertEqual(message["actie"], "create")
+        self.assertEqual(message["kenmerken"], {"objectType": object_type_url})
+
+        mock_task.reset_mock()
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(
+                f"{response.json()['url']}?fields=url", **GEO_WRITE_KWARGS
+            )
+
+        self.assertEqual(
+            response.status_code, status.HTTP_204_NO_CONTENT, response.data
+        )
+        message = mock_task.call_args.args[0]
+        self.assertEqual(message["actie"], "destroy")
+        self.assertEqual(message["kenmerken"], {"objectType": object_type_url})

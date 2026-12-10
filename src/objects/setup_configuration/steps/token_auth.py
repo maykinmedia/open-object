@@ -104,7 +104,7 @@ class TokenAuthConfigurationStep(
                     },
                 )
 
-                self._configure_permissions(token, item.permissions or [])
+                self._configure_permissions(token, item.permissions)
 
             except IntegrityError as exception:
                 logger.exception(

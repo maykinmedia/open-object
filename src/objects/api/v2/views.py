@@ -22,6 +22,7 @@ from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from vng_api_common.filters_backend import Backend as FilterBackend
@@ -38,8 +39,12 @@ from objects.cloud_events.tasks import send_zaak_events
 from objects.core.constants import ObjectTypeVersionStatus, ReferenceType
 from objects.core.models import Object, ObjectRecord, ObjectType, ObjectTypeVersion
 from objects.token.authentication import TokenAuthentication
-from objects.token.models import Permission, TokenAuth
-from objects.token.permissions import IsTokenAuthenticated, ObjectTypeBasedPermission
+from objects.token.models import Permission
+from objects.token.permissions import (
+    IsTokenAuthenticated,
+    ObjectTypeBasedPermission,
+    get_token_auth,
+)
 
 from ..filter_backends import OrderingBackend
 from ..kanalen import KANAAL_OBJECTEN
@@ -103,7 +108,7 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         obj = serializer.instance
-        token_auth: TokenAuth = self.request.auth  # pyright: ignore[reportAssignmentType]
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_created",
             uuid=str(obj.uuid),  # pyright: ignore[reportOptionalMemberAccess]
@@ -116,7 +121,7 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         super().perform_update(serializer)
         obj = serializer.instance
-        token_auth: TokenAuth = self.request.auth  # pyright: ignore[reportAssignmentType]
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_updated",
             uuid=str(obj.uuid),  # pyright: ignore[reportOptionalMemberAccess]
@@ -140,7 +145,7 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
             )
 
         super().perform_destroy(instance)
-        token_auth: TokenAuth = self.request.auth  # pyright: ignore[reportAssignmentType]
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_deleted",
             uuid=str(instance.uuid),
@@ -207,25 +212,25 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         obj = serializer.instance
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_created",
             version=str(obj.version),  # pyright: ignore[reportOptionalMemberAccess]
             objecttype_uuid=str(obj.object_type.uuid),  # pyright: ignore[reportOptionalMemberAccess]
-            token_identifier=token_auth.identifier,  # pyright: ignore[reportAttributeAccessIssue]
-            token_application=token_auth.application,  # pyright: ignore[reportAttributeAccessIssue]
+            token_identifier=token_auth.identifier,
+            token_application=token_auth.application,
         )
 
     def perform_update(self, serializer):
         super().perform_update(serializer)
         obj = serializer.instance
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_updated",
             version=str(obj.version),  # pyright: ignore[reportOptionalMemberAccess]
             objecttype_uuid=str(obj.object_type.uuid),  # pyright: ignore[reportOptionalMemberAccess]
-            token_identifier=token_auth.identifier,  # pyright: ignore[reportAttributeAccessIssue]
-            token_application=token_auth.application,  # pyright: ignore[reportAttributeAccessIssue]
+            token_identifier=token_auth.identifier,
+            token_application=token_auth.application,
         )
 
     def perform_destroy(self, instance):
@@ -240,13 +245,13 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
             )
 
         super().perform_destroy(instance)
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_deleted",
             version=str(instance.version),
             objecttype_uuid=str(instance.object_type.uuid),
-            token_identifier=token_auth.identifier,  # pyright: ignore[reportAttributeAccessIssue]
-            token_application=token_auth.application,  # pyright: ignore[reportAttributeAccessIssue]
+            token_identifier=token_auth.identifier,
+            token_application=token_auth.application,
         )
 
 
@@ -327,7 +332,13 @@ class ObjectViewSet(
 
     def get_queryset(self):
         base = super().get_queryset()
-        token_auth = getattr(self.request, "auth", None)
+        # Notification resource lookup uses a plain HttpRequest.
+        request = getattr(self, "request", None)
+        token_auth = (
+            get_token_auth(request)
+            if isinstance(request, Request) and request.auth is not None
+            else None
+        )
         # prefetch permissions for DB optimization. Used in DynamicFieldsMixin
         base = base.prefetch_related(
             models.Prefetch(
@@ -376,7 +387,7 @@ class ObjectViewSet(
                 "v2:object-detail", kwargs={"uuid": str(record.object.uuid)}
             )
             object_url = self.request.build_absolute_uri(object_path)
-            send_zaak_events.delay(record.pk, object_url)  # pyright: ignore[reportFunctionMemberAccess]
+            send_zaak_events.delay(record.pk, object_url)
         else:
             logger.warning("missing_record")  # will this happen?
 
@@ -389,7 +400,7 @@ class ObjectViewSet(
                 "v2:object-detail", kwargs={"uuid": str(record.object.uuid)}
             )
             object_url = self.request.build_absolute_uri(object_path)
-            send_zaak_events.delay(record.pk, object_url)  # pyright: ignore[reportFunctionMemberAccess]
+            send_zaak_events.delay(record.pk, object_url)
         else:
             logger.warning("missing_record")  # will this happen?
 

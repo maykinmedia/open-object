@@ -1,7 +1,10 @@
+from typing import override
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.http import Http404
 
+from notifications_api_common.kanalen import Kanaal
 from notifications_api_common.viewsets import (
     NotificationCreateMixin,
     NotificationDestroyMixin,
@@ -74,10 +77,17 @@ class ObjectNotificationMixin(
     NotificationDestroyMixin,
     metaclass=ObjectNotificationMixinBase,
 ):
-    def construct_message(  # pyright: ignore[reportIncompatibleMethodOverride]
-        self, data: dict, instance: models.Model | None = None
+    @override
+    def construct_message(
+        self,
+        data: dict,
+        instance: models.Model | None = None,
+        kanaal: Kanaal | None = None,
+        model: type[models.Model] | None = None,
+        action: str | None = None,
     ) -> dict:
-        message = super().construct_message(data, instance)  # pyright: ignore[reportAttributeAccessIssue]
+        # NotificationMixin types its self as ViewSetProtocol, which a mixin isn't
+        message = super().construct_message(data, instance, kanaal, model, action)  # pyright: ignore[reportAttributeAccessIssue]
         message["resource"] = "object"
         return message
 

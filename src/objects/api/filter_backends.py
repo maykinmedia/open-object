@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter
 
+from objects.token.permissions import get_token_auth
 from objects.utils.serializers import get_field_names_and_sources
 
 
@@ -66,7 +67,8 @@ class OrderingBackend(OrderingFilter):
         ordering = [term for term in fields if term_valid(term)]
 
         # check that all fields are allowed
-        permissions = request.auth.permissions.filter(use_fields=True)  # pyright: ignore[reportAttributeAccessIssue]
+        auth = get_token_auth(request)
+        permissions = auth.permissions.filter(use_fields=True)
         allowed_fields = sum([list(p.fields.values()) for p in permissions], [])
 
         def term_allowed(term):

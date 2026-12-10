@@ -17,8 +17,8 @@ def string_to_value(value: str) -> str | float | date | datetime | time | timede
         return datetime.fromisoformat(value)
     elif is_time(value):
         return time.fromisoformat(value)
-    elif is_duration(value):
-        return parse_duration(value)  # pyright: ignore[reportReturnType]
+    elif (duration := parse_duration(value)) is not None:
+        return duration
 
     return value
 
