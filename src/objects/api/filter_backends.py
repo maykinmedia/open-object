@@ -69,7 +69,11 @@ class OrderingBackend(OrderingFilter):
         # check that all fields are allowed
         auth = get_token_auth(request)
         permissions = auth.permissions.filter(use_fields=True)
-        allowed_fields = sum([list(p.fields.values()) for p in permissions], [])
+        allowed_fields = [
+            fields
+            for permission in permissions
+            for fields in (permission.fields.values() if permission.fields else [[]])
+        ]
 
         def term_allowed(term):
             term = term.removeprefix("-")

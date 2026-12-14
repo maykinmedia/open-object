@@ -165,6 +165,22 @@ class RetrieveAuthFieldsTests(TokenAuthMixin, APITestCase):
         self.assertEqual(response.json(), {})
         self.assertIn("x-unauthorized-fields", response.headers)
 
+    def test_retrieve_with_null_permission_fields(self):
+        PermissionFactory.create(
+            object_type=self.object_type,
+            mode=PermissionModes.read_only,
+            token_auth=self.token_auth,
+            use_fields=True,
+            fields=None,
+        )
+        obj = ObjectFactory.create(object_type=self.object_type)
+        ObjectRecordFactory.create(object=obj, version=1)
+
+        response = self.client.get(reverse("object-detail", args=[obj.uuid]))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {})
+
 
 class ListAuthFieldsTests(TokenAuthMixin, APITestCase):
     url = reverse_lazy("object-list")
