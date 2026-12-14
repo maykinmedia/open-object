@@ -10,7 +10,9 @@ class TokenAuthPermissionConfigurationModel(ConfigurationModel):
     object_type: UUID4 = Field(
         description="The UUID of the objecttype for which permission will be configured for this token."
     )
-    mode: PermissionModes = DjangoModelRef(Permission, "mode")
+    mode: PermissionModes = DjangoModelRef(
+        Permission, "mode", examples=[mode.value for mode in PermissionModes]
+    )
 
 
 class TokenAuthConfigurationModel(ConfigurationModel):
