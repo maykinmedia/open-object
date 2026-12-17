@@ -1,6 +1,8 @@
+from django_setup_configuration.fields import DjangoModelRef
 from django_setup_configuration.models import ConfigurationModel
 from pydantic import UUID4, Field
 
+from objects.token.constants import PermissionModes
 from objects.token.models import Permission, TokenAuth
 
 
@@ -8,39 +10,32 @@ class TokenAuthPermissionConfigurationModel(ConfigurationModel):
     object_type: UUID4 = Field(
         description="The UUID of the objecttype for which permission will be configured for this token."
     )
-
-    class Meta:
-        django_model_refs = {
-            Permission: ("mode",),
-        }
+    mode: PermissionModes = DjangoModelRef(
+        Permission, "mode", examples=[mode.value for mode in PermissionModes]
+    )
 
 
 class TokenAuthConfigurationModel(ConfigurationModel):
-    permissions: list[TokenAuthPermissionConfigurationModel] | None = Field(
+    permissions: list[TokenAuthPermissionConfigurationModel] = Field(
         default_factory=list, description="List of permissions for this token."
     )
 
-    class Meta:
-        django_model_refs = {
-            TokenAuth: (
-                "identifier",
-                "token",
-                "contact_person",
-                "email",
-                "organization",
-                "application",
-                "administration",
-                "is_superuser",
-            )
-        }
-        extra_kwargs = {
-            "identifier": {
-                "examples": ["application-name"],
-            },
-            "token": {
-                "examples": ["modify-this"],
-            },
-        }
+    identifier: str = DjangoModelRef(
+        TokenAuth,
+        "identifier",
+        examples=["application-name"],
+    )
+    token: str = DjangoModelRef(
+        TokenAuth,
+        "token",
+        examples=["modify-this"],
+    )
+    contact_person: str = DjangoModelRef(TokenAuth, "contact_person")
+    email: str = DjangoModelRef(TokenAuth, "email")
+    organization: str = DjangoModelRef(TokenAuth, "organization")
+    application: str = DjangoModelRef(TokenAuth, "application")
+    administration: str = DjangoModelRef(TokenAuth, "administration")
+    is_superuser: bool = DjangoModelRef(TokenAuth, "is_superuser")
 
 
 class TokenAuthGroupConfigurationModel(ConfigurationModel):

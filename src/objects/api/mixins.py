@@ -1,7 +1,10 @@
+from typing import override
+
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.http import Http404
 
+from notifications_api_common.kanalen import Kanaal
 from notifications_api_common.viewsets import (
     NotificationCreateMixin,
     NotificationDestroyMixin,
@@ -74,15 +77,24 @@ class ObjectNotificationMixin(
     NotificationDestroyMixin,
     metaclass=ObjectNotificationMixinBase,
 ):
-    def construct_message(self, data: dict, instance: models.Model = None) -> dict:
-        message = super().construct_message(data, instance)
+    @override
+    def construct_message(
+        self,
+        data: dict,
+        instance: models.Model | None = None,
+        kanaal: Kanaal | None = None,
+        model: type[models.Model] | None = None,
+        action: str | None = None,
+    ) -> dict:
+        # NotificationMixin types its self as ViewSetProtocol, which a mixin isn't
+        message = super().construct_message(data, instance, kanaal, model, action)  # pyright: ignore[reportAttributeAccessIssue]
         message["resource"] = "object"
         return message
 
     def update(self, request, *args, **kwargs):
         with conditional_atomic(self.notifications_wrap_in_atomic_block)():
-            response = super().update(request, *args, **kwargs)
+            response = super().update(request, *args, **kwargs)  # pyright: ignore[reportAttributeAccessIssue]
 
-            instance = self.get_object()
+            instance = self.get_object()  # pyright: ignore[reportAttributeAccessIssue]
             self.notify(response.status_code, response.data, instance=instance)
             return response

@@ -88,6 +88,8 @@ celery==5.5.3
     #   -r requirements/ci.txt
     #   flower
     #   notifications-api-common
+celery-types==0.26.0
+    # via -r requirements/type-checking.in
 certifi==2026.10.23
     # via
     #   -c requirements/ci.txt
@@ -340,12 +342,15 @@ django-structlog==9.1.1
     # via
     #   -c requirements/ci.txt
     #   -r requirements/ci.txt
-django-stubs==6.1.0
+django-stubs==6.1.1
     # via
     #   -r requirements/type-checking.in
     #   djangorestframework-stubs
-django-stubs-ext==6.1.0
-    # via django-stubs
+django-stubs-ext==6.1.2
+    # via
+    #   -c requirements/ci.txt
+    #   -r requirements/ci.txt
+    #   django-stubs
 django-two-factor-auth==1.18.1
     # via
     #   -c requirements/ci.txt
@@ -1098,6 +1103,7 @@ typing-extensions==4.15.0
     # via
     #   -c requirements/ci.txt
     #   -r requirements/ci.txt
+    #   celery-types
     #   django-log-outgoing-requests
     #   django-stubs
     #   django-stubs-ext

@@ -182,3 +182,16 @@ class OrderingAllowedTests(TokenAuthMixin, APITestCase):
         self.assertEqual(len(data), 2)
         self.assertEqual(data[0]["uuid"], str(record2.object.uuid))
         self.assertEqual(data[1]["uuid"], str(record1.object.uuid))
+
+    def test_ordering_with_null_permission_fields(self):
+        """Regression test if permission field is null"""
+        PermissionFactory.create(
+            object_type=self.object_type,
+            mode=PermissionModes.read_only,
+            token_auth=self.token_auth,
+            use_fields=True,
+            fields=None,
+        )
+        response = self.client.get(self.url, {"ordering": "record__index"})
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

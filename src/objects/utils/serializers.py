@@ -172,6 +172,6 @@ class DynamicFieldsMixin:
                 instance._object_type
             )
         if permission.mode == PermissionModes.read_only and permission.use_fields:
-            return permission.fields.get(str(instance.version), [])
+            return (permission.fields or {}).get(str(instance.version), [])
 
         return ALL_FIELDS

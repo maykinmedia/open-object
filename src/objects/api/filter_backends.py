@@ -3,6 +3,7 @@ from django.utils.translation import gettext_lazy as _
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import OrderingFilter
 
+from objects.token.permissions import get_token_auth
 from objects.utils.serializers import get_field_names_and_sources
 
 
@@ -16,7 +17,7 @@ class OrderingBackend(OrderingFilter):
     """
 
     json_field = None
-    ordering_description = _(
+    ordering_description = _(  # pyright: ignore[reportAssignmentType]
         "Comma-separated fields, which are used to order results. "
         "For descending order use '-' as prefix. Nested fields are also supported. "
         "For example: '-record__data__length,record__index'."
@@ -34,7 +35,7 @@ class OrderingBackend(OrderingFilter):
 
         elif valid_fields == "__all__":
             # View explicitly allows filtering on any model field
-            serializer = view.get_serializer()
+            serializer = view.get_serializer()  # pyright: ignore[reportAttributeAccessIssue]
             all_serializer_fields = get_field_names_and_sources(serializer.fields)
             valid_fields = [
                 (name, source)
@@ -66,8 +67,13 @@ class OrderingBackend(OrderingFilter):
         ordering = [term for term in fields if term_valid(term)]
 
         # check that all fields are allowed
-        permissions = request.auth.permissions.filter(use_fields=True)
-        allowed_fields = sum([list(p.fields.values()) for p in permissions], [])
+        auth = get_token_auth(request)
+        permissions = auth.permissions.filter(use_fields=True)
+        allowed_fields = [
+            fields
+            for permission in permissions
+            for fields in (permission.fields.values() if permission.fields else [[]])
+        ]
 
         def term_allowed(term):
             term = term.removeprefix("-")

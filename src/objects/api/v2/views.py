@@ -7,21 +7,22 @@ from django.utils.dateparse import parse_date
 from django.utils.translation import gettext_lazy as _
 
 import structlog
+from drf_spectacular.types import OpenApiTypes
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
-    OpenApiTypes,
     extend_schema,
     extend_schema_view,
     inline_serializer,
 )
 from notifications_api_common.cloudevents import process_cloudevent
 from rest_framework import mixins, serializers, status, viewsets
-from rest_framework.authentication import SessionAuthentication
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.generics import get_object_or_404
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.settings import api_settings
 from vng_api_common.filters_backend import Backend as FilterBackend
@@ -38,8 +39,12 @@ from objects.cloud_events.tasks import send_zaak_events
 from objects.core.constants import ObjectTypeVersionStatus, ReferenceType
 from objects.core.models import Object, ObjectRecord, ObjectType, ObjectTypeVersion
 from objects.token.authentication import TokenAuthentication
-from objects.token.models import Permission, TokenAuth
-from objects.token.permissions import IsTokenAuthenticated, ObjectTypeBasedPermission
+from objects.token.models import Permission
+from objects.token.permissions import (
+    IsTokenAuthenticated,
+    ObjectTypeBasedPermission,
+    get_token_auth,
+)
 
 from ..filter_backends import OrderingBackend
 from ..kanalen import KANAAL_OBJECTEN
@@ -103,11 +108,11 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         obj = serializer.instance
-        token_auth: TokenAuth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_created",
-            uuid=str(obj.uuid),
-            name=obj.name,
+            uuid=str(obj.uuid),  # pyright: ignore[reportOptionalMemberAccess]
+            name=obj.name,  # pyright: ignore[reportOptionalMemberAccess]
             token_identifier=token_auth.identifier,
             token_application=token_auth.application,
         )
@@ -116,11 +121,11 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
     def perform_update(self, serializer):
         super().perform_update(serializer)
         obj = serializer.instance
-        token_auth: TokenAuth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_updated",
-            uuid=str(obj.uuid),
-            name=obj.name,
+            uuid=str(obj.uuid),  # pyright: ignore[reportOptionalMemberAccess]
+            name=obj.name,  # pyright: ignore[reportOptionalMemberAccess]
             token_identifier=token_auth.identifier,
             token_application=token_auth.application,
         )
@@ -140,7 +145,7 @@ class ObjectTypeViewSet(viewsets.ModelViewSet):
             )
 
         super().perform_destroy(instance)
-        token_auth: TokenAuth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "objecttype_deleted",
             uuid=str(instance.uuid),
@@ -183,7 +188,7 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
     lookup_field = "version"
     pagination_class = DynamicPageSizePagination
 
-    def get_authenticators(self):
+    def get_authenticators(self) -> list[BaseAuthentication]:
         request = getattr(self, "request", None)
 
         if request and request.method in ("GET", "HEAD", "OPTIONS"):
@@ -207,11 +212,11 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         obj = serializer.instance
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_created",
-            version=str(obj.version),
-            objecttype_uuid=str(obj.object_type.uuid),
+            version=str(obj.version),  # pyright: ignore[reportOptionalMemberAccess]
+            objecttype_uuid=str(obj.object_type.uuid),  # pyright: ignore[reportOptionalMemberAccess]
             token_identifier=token_auth.identifier,
             token_application=token_auth.application,
         )
@@ -219,11 +224,11 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
     def perform_update(self, serializer):
         super().perform_update(serializer)
         obj = serializer.instance
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_updated",
-            version=str(obj.version),
-            objecttype_uuid=str(obj.object_type.uuid),
+            version=str(obj.version),  # pyright: ignore[reportOptionalMemberAccess]
+            objecttype_uuid=str(obj.object_type.uuid),  # pyright: ignore[reportOptionalMemberAccess]
             token_identifier=token_auth.identifier,
             token_application=token_auth.application,
         )
@@ -240,7 +245,7 @@ class ObjectTypeVersionViewSet(NestedViewSetMixin, viewsets.ModelViewSet):
             )
 
         super().perform_destroy(instance)
-        token_auth = self.request.auth
+        token_auth = get_token_auth(self.request)
         logger.info(
             "object_version_deleted",
             version=str(instance.version),
@@ -327,7 +332,13 @@ class ObjectViewSet(
 
     def get_queryset(self):
         base = super().get_queryset()
-        token_auth = getattr(self.request, "auth", None)
+        # Notification resource lookup uses a plain HttpRequest.
+        request = getattr(self, "request", None)
+        token_auth = (
+            get_token_auth(request)
+            if isinstance(request, Request) and request.auth is not None
+            else None
+        )
         # prefetch permissions for DB optimization. Used in DynamicFieldsMixin
         base = base.prefetch_related(
             models.Prefetch(
@@ -341,7 +352,7 @@ class ObjectViewSet(
             return base
 
         # show only allowed objects
-        base = base.filter_for_token(token_auth)
+        base = base.filter_for_token(token_auth)  # pyright: ignore[reportAttributeAccessIssue]
         return base
 
     def filter_queryset(self, queryset):
@@ -353,16 +364,16 @@ class ObjectViewSet(
             )
 
             if date and is_date(date):
-                queryset = queryset.filter_for_date(parse_date(date))
+                queryset = queryset.filter_for_date(parse_date(date))  # pyright: ignore[reportAttributeAccessIssue]
             elif registration_date and is_date(registration_date):
-                queryset = queryset.filter_for_registration_date(
+                queryset = queryset.filter_for_registration_date(  # pyright: ignore[reportAttributeAccessIssue]
                     parse_date(registration_date)
                 )
             else:
-                queryset = queryset.filter_for_date(datetime.date.today())
+                queryset = queryset.filter_for_date(datetime.date.today())  # pyright: ignore[reportAttributeAccessIssue]
 
         # keep only records with max index per object
-        queryset = queryset.keep_max_record_per_object()
+        queryset = queryset.keep_max_record_per_object()  # pyright: ignore[reportAttributeAccessIssue]
 
         # filter on the rest of query params
         return super().filter_queryset(queryset)
@@ -400,7 +411,7 @@ class ObjectViewSet(
 
         object_path = reverse("v2:object-detail", kwargs={"uuid": str(obj.uuid)})
         object_url = self.request.build_absolute_uri(object_path)
-        zaak_references = obj.last_record.references.filter(type=ReferenceType.zaak)
+        zaak_references = obj.last_record.references.filter(type=ReferenceType.zaak)  # pyright: ignore[reportOptionalMemberAccess]
 
         match settings.ENABLE_CLOUD_EVENTS and list(
             zaak_references.values_list("url", flat=True)
@@ -525,7 +536,7 @@ class ObjectViewSet(
         return result
 
     # for OAS generation
-    search.is_search_action = True
+    search.is_search_action = True  # pyright: ignore[reportAttributeAccessIssue]
 
     def finalize_response(self, request, response, *args, **kwargs):
         """add warning header if not all data is allowed to display"""
@@ -534,14 +545,14 @@ class ObjectViewSet(
             serializer = getattr(response.data, "serializer", None) or getattr(
                 response.data.get("results"), "serializer", None
             )
-            if self.action == "retrieve" and serializer.not_allowed:
+            if self.action == "retrieve" and serializer.not_allowed:  # pyright: ignore[reportOptionalMemberAccess]
                 self.headers[settings.UNAUTHORIZED_FIELDS_HEADER] = (
-                    serializer.not_allowed.pretty()
+                    serializer.not_allowed.pretty()  # pyright: ignore[reportOptionalMemberAccess]
                 )
 
-            elif self.action in ("list", "search") and serializer.child.not_allowed:
+            elif self.action in ("list", "search") and serializer.child.not_allowed:  # pyright: ignore[reportOptionalMemberAccess]
                 self.headers[settings.UNAUTHORIZED_FIELDS_HEADER] = (
-                    serializer.child.not_allowed.pretty()
+                    serializer.child.not_allowed.pretty()  # pyright: ignore[reportOptionalMemberAccess]
                 )
 
         return super().finalize_response(request, response, *args, **kwargs)
